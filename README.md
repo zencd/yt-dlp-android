@@ -17,7 +17,9 @@ finished file to the standard **Downloads/YTDLP** folder.
   notification.
 - Everything is logged to a file (both app messages and full verbose yt-dlp
   output); share it from the top-bar menu.
-- The actual bundled yt-dlp / Python versions are shown on the first screen.
+- The actual yt-dlp / Python versions are shown on the first screen.
+- **Settings → Upgrade yt-dlp** downloads the newest official release from
+  PyPI and switches to it immediately, without reinstalling the APK.
 - Files are published through MediaStore, so they appear immediately in the
   system Downloads app / file managers.
 
@@ -53,6 +55,20 @@ for modern phones such as the OnePlus 13S.
   deleted.
 - Jobs are persisted in SharedPreferences. A job that was active when the
   process died reappears as **Paused** with a Resume hint; partial data is kept.
+
+## Updating yt-dlp
+
+Open the top-right menu → **Settings** → **Upgrade yt-dlp**. The app asks PyPI
+for the latest release, downloads the official wheel with Android's HTTP stack,
+and unpacks it into the app's private `files/python-updates/current` directory.
+That directory is put in front of the copy bundled in the APK on the next
+Python start, so new downloads use the new version right away. The APK itself is
+never modified.
+
+If anything goes wrong, the previous version is restored. An installed update
+that is no longer newer than the APK's bundled copy (for example after
+installing a newer APK) is discarded automatically, and the installed version
+and its origin are shown in Settings.
 
 ## Reliability on OnePlus / Oppo
 

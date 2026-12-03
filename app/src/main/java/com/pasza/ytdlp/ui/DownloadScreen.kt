@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,6 +79,7 @@ import com.pasza.ytdlp.data.DownloadJob
 import com.pasza.ytdlp.data.JobStatus
 import com.pasza.ytdlp.download.FilePublisher
 import com.pasza.ytdlp.download.NotificationHelper
+import com.pasza.ytdlp.download.VersionInfo
 import com.pasza.ytdlp.log.AppLog
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -95,10 +97,13 @@ fun DownloadScreen(
     val snackbar = remember { SnackbarHostState() }
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
     val version by viewModel.version.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val notifications = rememberNotificationsEnabled()
     val batteryIgnoring = rememberBatteryExemption()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    val queueBusy = jobs.any { it.status.isActive || it.status == JobStatus.QUEUED }
 
     fun openJob(job: DownloadJob) {
         val uriString = job.outputUri ?: return
@@ -163,6 +168,14 @@ fun DownloadScreen(
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
+                            text = { Text("Settings") },
+                            onClick = {
+                                menuOpen = false
+                                viewModel.resetUpdateState()
+                                showSettings = true
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Share log") },
                             onClick = { menuOpen = false; shareLog() },
                         )
@@ -171,7 +184,7 @@ fun DownloadScreen(
                             onClick = { menuOpen = false; onOpenBatterySettings() },
                         )
                         DropdownMenuItem(
-                            text = { Text("App settings") },
+                            text = { Text("Android app settings") },
                             onClick = { menuOpen = false; onOpenAppSettings() },
                         )
                         if (jobs.any { it.status.isFinished }) {
@@ -252,6 +265,121 @@ fun DownloadScreen(
             },
         )
     }
+
+    if (showSettings) {
+        SettingsDialog(
+            version = version,
+            state = updateState,
+            queueBusy = queueBusy,
+            onUpgrade = viewModel::upgradeYtDlp,
+            onDismiss = { showSettings = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    version: VersionInfo?,
+    state: YtDlpUpdateState,
+    queueBusy: Boolean,
+    onUpgrade: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val busy = state is YtDlpUpdateState.Checking ||
+        state is YtDlpUpdateState.Downloading ||
+        state is YtDlpUpdateState.Installing
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Settings") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "yt-dlp",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = version?.let {
+                        val origin = if (it.source == "updated") "downloaded update" else "bundled with app"
+                        "Installed: ${it.ytDlp} ($origin, Python ${it.python})"
+                    } ?: "Installed: loading version…",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Downloads the newest official yt-dlp release from PyPI and starts using it " +
+                        "for new downloads. No app reinstall needed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                when (state) {
+                    YtDlpUpdateState.Idle -> Unit
+                    YtDlpUpdateState.Checking -> Text(
+                        "Checking PyPI for the latest version…",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    is YtDlpUpdateState.Downloading -> Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "Downloading yt-dlp ${state.version}… ${state.percent}%",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        LinearProgressIndicator(
+                            progress = { (state.percent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    is YtDlpUpdateState.Installing -> Text(
+                        "Installing yt-dlp ${state.version}…",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    is YtDlpUpdateState.UpToDate -> Text(
+                        "yt-dlp ${state.version} is already the latest version.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    is YtDlpUpdateState.Updated -> Text(
+                        "Updated from ${state.from} to ${state.to}. New downloads use it now.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    is YtDlpUpdateState.Failed -> Text(
+                        state.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                if (queueBusy) {
+                    Text(
+                        "Finish or stop the current download before upgrading.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onUpgrade,
+                enabled = !busy && !queueBusy,
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (busy) "Upgrading…" else "Upgrade yt-dlp")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }
 
 @Composable

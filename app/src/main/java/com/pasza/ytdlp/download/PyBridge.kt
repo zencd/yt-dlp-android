@@ -12,6 +12,7 @@ data class VersionInfo(
     val ytDlp: String,
     val python: String,
     val implementation: String,
+    val source: String = "bundled",
 )
 
 data class WorkerResult(
@@ -63,12 +64,26 @@ object PyBridge {
     @Volatile
     private var cachedVersion: VersionInfo? = null
 
+    @Volatile
+    private var updatesActivated = false
+
+    fun updateDir(context: Context): File = File(context.filesDir, "python-updates")
+
     fun ensurePython(context: Context) {
         if (pythonReady) return
         synchronized(startLock) {
             if (pythonReady) return
             if (!Python.isStarted()) {
                 Python.start(AndroidPlatform(context.applicationContext))
+            }
+            if (!updatesActivated) {
+                try {
+                    Python.getInstance().getModule("worker")
+                        .callAttr("activate_updates", updateDir(context).absolutePath)
+                    updatesActivated = true
+                } catch (t: Throwable) {
+                    AppLog.e("PY", "Could not activate a downloaded yt-dlp update", t)
+                }
             }
             pythonReady = true
         }
@@ -90,14 +105,35 @@ object PyBridge {
                 ytDlp = o.optString("ytdlp", "unknown"),
                 python = o.optString("python", "unknown"),
                 implementation = o.optString("implementation", "CPython"),
+                source = o.optString("source", "bundled"),
             ).also {
                 cachedVersion = it
-                AppLog.d("PY", "Loaded yt-dlp ${it.ytDlp} on ${it.implementation} ${it.python}")
+                AppLog.d(
+                    "PY",
+                    "Loaded yt-dlp ${it.ytDlp} (${it.source}) on ${it.implementation} ${it.python}",
+                )
             }
         } catch (t: Throwable) {
             AppLog.e("PY", "Could not read yt-dlp version", t)
             null
         }
+    }
+
+    fun invalidateVersionCache() {
+        cachedVersion = null
+    }
+
+    /** Install an already-downloaded yt-dlp wheel. Returns worker JSON. */
+    fun installYtDlpWheel(context: Context, wheelPath: String): String {
+        ensurePython(context)
+        val raw = Python.getInstance().getModule("worker").callAttr(
+            "install_ytdlp_wheel",
+            updateDir(context).absolutePath,
+            wheelPath,
+            AppLog.path(context),
+        ).toString()
+        invalidateVersionCache()
+        return raw
     }
 
     fun download(

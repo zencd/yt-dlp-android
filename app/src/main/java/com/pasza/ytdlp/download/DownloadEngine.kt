@@ -187,6 +187,19 @@ class DownloadEngine private constructor(private val app: Application) {
         removeJob(id)
     }
 
+    /** Re-read the version after a runtime yt-dlp update. */
+    fun refreshVersion() {
+        scope.launch {
+            PyBridge.invalidateVersionCache()
+            val info = PyBridge.versionInfo(app) ?: return@launch
+            _version.value = info
+            AppLog.d(
+                "APP",
+                "yt-dlp version: ${info.ytDlp} (${info.source}, Python ${info.python})",
+            )
+        }
+    }
+
     fun hasWork(): Boolean = _jobs.value.any {
         it.status == JobStatus.QUEUED || it.status.isActive
     }

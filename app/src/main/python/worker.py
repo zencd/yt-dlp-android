@@ -6,15 +6,20 @@ cancellation is cooperative: the progress hook checks a Java-side flag and
 raises, leaving yt-dlp's .part file in place so a later Resume can continue.
 """
 
+import importlib
 import json
 import logging
 import os
 import platform
+import re
+import shutil
 import sys
 import time
+import zipfile
 
 _LOG = None
 _LOG_PATH = None
+_ACTIVE_UPDATE = {"path": None}
 
 MEDIA_EXTS = {
     ".mp4", ".mkv", ".webm", ".mov", ".avi", ".flv", ".ts", ".m4a",
@@ -95,7 +100,161 @@ def version_info():
             info["variant"] = __variant__
     except Exception:
         pass
+    try:
+        active = _ACTIVE_UPDATE["path"]
+        module_file = os.path.abspath(getattr(yt_dlp, "__file__", "") or "")
+        info["source"] = (
+            "updated"
+            if active and module_file.startswith(os.path.abspath(active) + os.sep)
+            else "bundled"
+        )
+    except Exception:
+        info["source"] = "bundled"
     return json.dumps(info)
+
+
+def _update_dir_path(update_dir):
+    return os.path.join(update_dir, "current")
+
+
+def _version_tuple(value):
+    parts = re.findall(r"\d+", value or "")
+    return tuple(int(part) for part in parts[:4])
+
+
+def _read_version(path):
+    try:
+        with open(os.path.join(path, "yt_dlp", "version.py"), encoding="utf-8") as handle:
+            match = re.search(r"__version__\s*=\s*['\"]([^'\"]+)", handle.read())
+        return match.group(1) if match else None
+    except Exception:
+        return None
+
+
+def activate_updates(update_dir):
+    """Put a runtime-downloaded yt-dlp copy in front of the bundled one.
+
+    Safe to call repeatedly and never raises: a broken update simply falls
+    back to the version shipped inside the APK. An update that is no longer
+    newer than the bundled copy (for example after installing a newer APK) is
+    discarded so it cannot shadow it forever.
+    """
+    try:
+        path = os.path.abspath(_update_dir_path(update_dir))
+        if _ACTIVE_UPDATE["path"] == path:
+            return True
+        update_version = _read_version(path)
+        if not update_version:
+            # Incomplete or malformed install; never let it shadow the APK copy.
+            shutil.rmtree(path, ignore_errors=True)
+            return False
+
+        try:
+            import yt_dlp
+            bundled_version = getattr(yt_dlp.version, "__version__", None)
+        except Exception:
+            bundled_version = None
+
+        if bundled_version and _version_tuple(update_version) <= _version_tuple(bundled_version):
+            shutil.rmtree(path, ignore_errors=True)
+            return False
+
+        if path in sys.path:
+            sys.path.remove(path)
+        sys.path.insert(0, path)
+        importlib.invalidate_caches()
+        _ACTIVE_UPDATE["path"] = path
+        # The comparison above imported the bundled copy; drop it so the next
+        # import actually comes from the update directory.
+        _purge_ytdlp()
+        return True
+    except Exception:
+        return False
+
+
+def _purge_ytdlp():
+    for name in list(sys.modules):
+        if name == "yt_dlp" or name.startswith("yt_dlp."):
+            sys.modules.pop(name, None)
+    importlib.invalidate_caches()
+
+
+def install_ytdlp_wheel(update_dir, wheel_path, log_path):
+    """Install an already-downloaded yt-dlp wheel and activate it.
+
+    The update stays inside the app's private files directory; the APK copy is
+    never modified. On any failure the previous version is restored.
+
+    Returns JSON:
+      {"status": "updated", "from": "...", "to": "...", "source": "updated"}
+      {"status": "error", "error": "..."}
+    """
+    log = _logger(log_path)
+    staging = os.path.join(update_dir, "staging")
+    current = _update_dir_path(update_dir)
+    backup = os.path.join(update_dir, "current.backup")
+
+    try:
+        activate_updates(update_dir)
+        import yt_dlp
+        current_version = getattr(yt_dlp.version, "__version__", "unknown")
+
+        os.makedirs(update_dir, exist_ok=True)
+        shutil.rmtree(staging, ignore_errors=True)
+        with zipfile.ZipFile(wheel_path) as archive:
+            for name in archive.namelist():
+                if name.startswith("/") or ".." in name.split("/"):
+                    raise RuntimeError("Refusing unsafe path in the yt-dlp wheel")
+            archive.extractall(staging)
+        if not os.path.isfile(os.path.join(staging, "yt_dlp", "version.py")):
+            raise RuntimeError("The downloaded wheel does not contain yt_dlp/version.py")
+
+        shutil.rmtree(backup, ignore_errors=True)
+        had_previous = os.path.isdir(current)
+        if had_previous:
+            os.replace(current, backup)
+        try:
+            os.replace(staging, current)
+            _purge_ytdlp()
+            _ACTIVE_UPDATE["path"] = None
+            activate_updates(update_dir)
+            import yt_dlp as updated_ytdlp
+            new_version = getattr(updated_ytdlp.version, "__version__", "unknown")
+            log.info("yt-dlp updated: %s -> %s", current_version, new_version)
+        except Exception:
+            shutil.rmtree(current, ignore_errors=True)
+            if had_previous and os.path.isdir(backup):
+                os.replace(backup, current)
+            _purge_ytdlp()
+            _ACTIVE_UPDATE["path"] = None
+            activate_updates(update_dir)
+            try:
+                import yt_dlp  # noqa: F401
+            except Exception:
+                pass
+            raise
+
+        shutil.rmtree(backup, ignore_errors=True)
+        shutil.rmtree(staging, ignore_errors=True)
+        try:
+            os.remove(wheel_path)
+        except OSError:
+            pass
+        return json.dumps({
+            "status": "updated",
+            "from": current_version,
+            "to": new_version,
+            "source": "updated",
+            "python": platform.python_version(),
+        })
+    except Exception as exc:
+        log.exception("yt-dlp update failed")
+        shutil.rmtree(staging, ignore_errors=True)
+        try:
+            os.remove(wheel_path)
+        except OSError:
+            pass
+        return json.dumps({"status": "error", "error": str(exc)})
 
 
 def _human_bytes(n):
