@@ -46,10 +46,13 @@ for modern phones such as the OnePlus 13S.
   in the app process. This is required because current yt-dlp needs Python 3.11+,
   while the commonly used `youtubedl-android` package still bundles Python 3.8.
 - **yt-dlp** is pinned in `app/build.gradle.kts` and downloaded at build time.
-- **ffmpeg** is a minimal static build of ffmpeg 7.1.1 (demux/mux/BSF only, no
-  encoders or network) placed in `app/src/main/jniLibs/arm64-v8a/libffmpeg.so`.
-  yt-dlp uses it to merge separate video and audio streams. It is built as a
-  PIE so Android 10+ will execute it from the app's native library directory.
+- **ffmpeg and ffprobe** are minimal static builds of ffmpeg 7.1.1 (demux/mux/BSF
+  only, no encoders or network) placed in
+  `app/src/main/jniLibs/arm64-v8a/libffmpeg.so` and `libffprobe.so`. yt-dlp uses
+  ffmpeg to merge separate video and audio streams and ffprobe to inspect
+  metadata (for example when deciding whether an HLS download needs a fixup).
+  Both are built as PIE executables so Android 10+ will run them from the app's
+  native library directory. `tools/build-ffmpeg.sh` reproduces both builds.
 - Downloads happen in the app-specific external work directory, then the file
   is copied into `Downloads/YTDLP` via MediaStore and the temporary copy is
   deleted.
