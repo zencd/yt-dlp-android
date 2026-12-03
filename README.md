@@ -1,0 +1,74 @@
+# yt-dlp Downloads (Android)
+
+A small, single-purpose Android app that downloads video URLs through
+[yt-dlp](https://github.com/yt-dlp/yt-dlp), one job at a time, and saves the
+finished file to the standard **Downloads/YTDLP** folder.
+
+## Features
+
+- Add any `http(s)` URL; jobs are queued and run one at a time.
+- Live progress: percent, bytes, speed, ETA, current phase (video / audio /
+  merging / saving).
+- Pause and resume (partial `.part` data is kept), or stop and delete a job.
+- Foreground service with `specialUse` type, partial wake lock and
+  high-performance Wi-Fi lock, so downloads keep running with the screen off
+  or after the app is swiped away from Recents.
+- Progress notification with Pause / Stop actions and a completion
+  notification.
+- Everything is logged to a file (both app messages and full verbose yt-dlp
+  output); share it from the top-bar menu.
+- The actual bundled yt-dlp / Python versions are shown on the first screen.
+- Files are published through MediaStore, so they appear immediately in the
+  system Downloads app / file managers.
+
+## Build
+
+Requirements: JDK 17, Android SDK with platform 35, Python 3.13 available as
+`python3.13` on `PATH` (Chaquopy's build Python), and NDK 26.1 only if you want
+to rebuild ffmpeg.
+
+```bash
+export JAVA_HOME=/path/to/jdk-17
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+`local.properties` must point at your SDK (`sdk.dir=...`).
+
+The APK is **arm64-v8a only** and targets Android 10+ (minSdk 29); it is built
+for modern phones such as the OnePlus 13S.
+
+## How it works
+
+- **Chaquopy 17.2.0** embeds CPython 3.13 and runs `app/src/main/python/worker.py`
+  in the app process. This is required because current yt-dlp needs Python 3.11+,
+  while the commonly used `youtubedl-android` package still bundles Python 3.8.
+- **yt-dlp** is pinned in `app/build.gradle.kts` and downloaded at build time.
+- **ffmpeg** is a minimal static build of ffmpeg 7.1.1 (demux/mux/BSF only, no
+  encoders or network) placed in `app/src/main/jniLibs/arm64-v8a/libffmpeg.so`.
+  yt-dlp uses it to merge separate video and audio streams. It is built as a
+  PIE so Android 10+ will execute it from the app's native library directory.
+- Downloads happen in the app-specific external work directory, then the file
+  is copied into `Downloads/YTDLP` via MediaStore and the temporary copy is
+  deleted.
+- Jobs are persisted in SharedPreferences. A job that was active when the
+  process died reappears as **Paused** with a Resume hint; partial data is kept.
+
+## Reliability on OnePlus / Oppo
+
+Android may still freeze long background work on aggressive OEM builds. For
+best results, use the **Battery settings** button in the app, and in
+*App info → Battery* enable **Auto-launch** and **Allow background activity**.
+Also allow notifications, since the foreground-service notification is what
+keeps the process in the foreground.
+
+## Logs
+
+`/sdcard/Android/data/com.pasza.ytdlp/files/logs/ytdlp-android.log`
+
+The file is rotated at 8 MB on the next app start. Use **Share log** in the
+top-right menu to send it somewhere, or:
+
+```bash
+adb shell cat /sdcard/Android/data/com.pasza.ytdlp/files/logs/ytdlp-android.log
+```

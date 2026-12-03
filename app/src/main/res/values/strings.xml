@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">yt-dlp Downloads</string>
+    <string name="add">Add</string>
+    <string name="add_url">Add URL</string>
+    <string name="url_hint">https://www.youtube.com/watch?v=…</string>
+    <string name="downloads">Downloads</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="stop">Stop</string>
+    <string name="remove">Remove</string>
+    <string name="open">Open</string>
+    <string name="retry">Retry</string>
+    <string name="cancel">Cancel</string>
+    <string name="empty_title">No downloads yet</string>
+    <string name="empty_body">Tap Add to paste a video URL. Downloads run one at a time in a foreground service so Android does not kill them.</string>
+    <string name="log">Share log</string>
+    <string name="battery_settings">Battery settings</string>
+</resources>
