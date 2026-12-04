@@ -20,6 +20,8 @@ finished file to the standard **Downloads/YTDLP** folder.
 - The actual yt-dlp / Python versions are shown on the first screen.
 - **Settings → Upgrade yt-dlp** downloads the newest official release from
   PyPI and switches to it immediately, without reinstalling the APK.
+- Optional password-protected **web REST API** for listing, adding, starting,
+  pausing and stopping downloads from another device on the same network.
 - Files are published through MediaStore, so they appear immediately in the
   system Downloads app / file managers.
 
@@ -212,6 +214,84 @@ If anything goes wrong, the previous version is restored. An installed update
 that is no longer newer than the APK's bundled copy (for example after
 installing a newer APK) is discarded automatically, and the installed version
 and its origin are shown in Settings.
+
+## Web REST API
+
+The app can expose a small authenticated HTTP API so you can inspect and
+control the download queue from a computer or another device on the same
+network.
+
+1. Set a password in the top-right menu → **Settings** → **Web server**.
+   The app generates a random one on first use; **Generate** fills in a new
+   one and **Save password** applies it. Requests use the password immediately,
+   so no restart is needed.
+2. Choose **Start web server** in the top-right menu. The menu item changes to
+   **Stop web server**, a foreground notification appears, and Settings shows
+   the URL, for example `http://192.168.1.50:8765`.
+3. Stop it from the menu or from the notification action.
+
+The server listens on all network interfaces on port `8765` and runs only while
+started. It is plain HTTP, so only use it on a trusted LAN. Every request must
+send the password either as `Authorization: Bearer <password>` or as HTTP Basic
+with any username and the password (`curl -u ":<password>"`). Missing or wrong
+credentials return `401`.
+
+### Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Returns `{"status":"ok"}`. |
+| `GET` | `/api/downloads` | Returns a JSON array with every job and all metadata (id, url, title, status, phase, progress, bytes, speed, ETA, message, error, output file, timestamps). |
+| `POST` | `/api/downloads` | Adds a download. Body: `{"url":"https://…"}`. Returns `201` and the new job. |
+| `POST` | `/api/downloads/{id}/start` | Queues or resumes a job. Returns `200` with the updated job. |
+| `POST` | `/api/downloads/{id}/pause` | Pauses an active or queued job. Returns `202` with the updated job. |
+| `POST` | `/api/downloads/{id}/stop` | Stops an active job (asynchronously, status becomes `STOPPING`) or removes a job that is not running. Returns `202` for an active job, `204` otherwise. |
+
+`404` means the job id is unknown; `409` means the action does not apply to the
+job's current state (for example starting a completed job).
+
+For a USB connection instead of Wi-Fi, forward the port and use localhost:
+
+```bash
+adb forward tcp:8765 tcp:8765
+export HOST=http://127.0.0.1:8765
+```
+
+### curl examples
+
+```bash
+export HOST=http://192.168.1.50:8765
+export PASS='your-password-here'
+
+# Health check
+curl -s -H "Authorization: Bearer $PASS" "$HOST/api/health"
+
+# List every download with all metadata
+curl -s -H "Authorization: Bearer $PASS" "$HOST/api/downloads"
+
+# Add a download and capture its id
+JOB=$(curl -s -X POST \
+  -H "Authorization: Bearer $PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}' \
+  "$HOST/api/downloads" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+echo "$JOB"
+
+# Pause it
+curl -s -X POST -H "Authorization: Bearer $PASS" \
+  "$HOST/api/downloads/$JOB/pause"
+
+# Start (or resume) it
+curl -s -X POST -H "Authorization: Bearer $PASS" \
+  "$HOST/api/downloads/$JOB/start"
+
+# Stop it
+curl -s -X POST -H "Authorization: Bearer $PASS" \
+  "$HOST/api/downloads/$JOB/stop"
+
+# HTTP Basic also works; the username is ignored
+curl -s -u ":$PASS" "$HOST/api/downloads"
+```
 
 ## Reliability on OnePlus / Oppo
 

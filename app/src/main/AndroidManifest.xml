@@ -52,6 +52,17 @@
                 android:value="User-initiated long-running media downloads via yt-dlp" />
         </service>
 
+        <!-- Keeps the local REST server reachable while it is enabled. -->
+        <service
+            android:name=".web.WebServerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local authenticated REST API for controlling downloads" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

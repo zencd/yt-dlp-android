@@ -98,11 +98,11 @@ class DownloadEngine private constructor(private val app: Application) {
         }
     }
 
-    fun enqueue(url: String) {
+    fun enqueue(url: String): DownloadJob? {
         val clean = url.trim()
         if (!isSupportedUrl(clean)) {
             AppLog.e("ENGINE", "Rejected unsupported URL: $clean")
-            return
+            return null
         }
         val job = DownloadJob(id = UUID.randomUUID().toString(), url = clean)
         _jobs.update { it + job }
@@ -110,6 +110,7 @@ class DownloadEngine private constructor(private val app: Application) {
         AppLog.d("ENGINE", "Queued ${job.id}: $clean")
         ensureService()
         pump()
+        return job
     }
 
     fun pause(id: String) {

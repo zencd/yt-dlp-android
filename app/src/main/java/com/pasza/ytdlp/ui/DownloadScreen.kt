@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -53,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +70,8 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,6 +87,9 @@ import com.pasza.ytdlp.download.FilePublisher
 import com.pasza.ytdlp.download.NotificationHelper
 import com.pasza.ytdlp.download.VersionInfo
 import com.pasza.ytdlp.log.AppLog
+import com.pasza.ytdlp.web.WebServerController
+import com.pasza.ytdlp.web.WebServerSettings
+import com.pasza.ytdlp.web.WebServerState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -99,12 +107,23 @@ fun DownloadScreen(
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
     val version by viewModel.version.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val webState by WebServerController.state.collectAsStateWithLifecycle()
     val notifications = rememberNotificationsEnabled()
     val batteryIgnoring = rememberBatteryExemption()
     var showAddDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val queueBusy = jobs.any { it.status.isActive || it.status == JobStatus.QUEUED }
+
+    LaunchedEffect(webState) {
+        when (val state = webState) {
+            is WebServerState.Running ->
+                snackbar.showSnackbar("Web server running at ${state.url}")
+            is WebServerState.Error ->
+                snackbar.showSnackbar("Web server error: ${state.message}")
+            else -> Unit
+        }
+    }
 
     fun openJob(job: DownloadJob) {
         val uriString = job.outputUri ?: return
@@ -174,6 +193,20 @@ fun DownloadScreen(
                                 menuOpen = false
                                 viewModel.resetUpdateState()
                                 showSettings = true
+                            },
+                        )
+                        val webRunning = webState is WebServerState.Running ||
+                            webState is WebServerState.Starting ||
+                            webState is WebServerState.Stopping
+                        DropdownMenuItem(
+                            text = { Text(if (webRunning) "Stop web server" else "Start web server") },
+                            onClick = {
+                                menuOpen = false
+                                if (webRunning) {
+                                    WebServerController.stop(context)
+                                } else {
+                                    WebServerController.start(context)
+                                }
                             },
                         )
                         DropdownMenuItem(
@@ -272,6 +305,7 @@ fun DownloadScreen(
             version = version,
             state = updateState,
             queueBusy = queueBusy,
+            webState = webState,
             onUpgrade = viewModel::upgradeYtDlp,
             onDismiss = { showSettings = false },
         )
@@ -283,18 +317,27 @@ private fun SettingsDialog(
     version: VersionInfo?,
     state: YtDlpUpdateState,
     queueBusy: Boolean,
+    webState: WebServerState,
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val busy = state is YtDlpUpdateState.Checking ||
         state is YtDlpUpdateState.Downloading ||
         state is YtDlpUpdateState.Installing
+    var password by remember { mutableStateOf(WebServerSettings.password(context)) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var passwordSaved by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Settings") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     "App",
                     style = MaterialTheme.typography.titleMedium,
@@ -369,6 +412,92 @@ private fun SettingsDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                HorizontalDivider()
+                Text(
+                    "Web server",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = when (webState) {
+                        WebServerState.Stopped -> "Stopped"
+                        WebServerState.Starting -> "Starting…"
+                        WebServerState.Stopping -> "Stopping…"
+                        is WebServerState.Running -> "Running at ${webState.url}"
+                        is WebServerState.Error -> "Error: ${webState.message}"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (webState is WebServerState.Error) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+                Text(
+                    "Start or stop it from the ⋮ menu. Every API request must send this " +
+                        "password as a Bearer token (or use it as the HTTP Basic password).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        passwordError = null
+                        passwordSaved = false
+                    },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Text(if (passwordVisible) "Hide" else "Show")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                passwordError?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (passwordSaved) {
+                    Text(
+                        "Password saved.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            password = WebServerSettings.generatePassword()
+                            passwordError = null
+                            passwordSaved = false
+                        },
+                    ) { Text("Generate") }
+                    Button(
+                        onClick = {
+                            val saved = WebServerSettings.setPassword(context, password)
+                            if (saved) {
+                                password = password.trim()
+                                passwordError = null
+                                passwordSaved = true
+                            } else {
+                                passwordError = "Use at least " +
+                                    "${WebServerSettings.MIN_PASSWORD_LENGTH} characters."
+                                passwordSaved = false
+                            }
+                        },
+                    ) { Text("Save password") }
                 }
             }
         },
