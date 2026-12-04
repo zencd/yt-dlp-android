@@ -475,7 +475,7 @@ private fun EmptyState() {
         )
         Text(
             "Tap Add to paste a video URL. One download runs at a time; the rest wait " +
-                "in the queue and resume automatically.",
+                "in the queue and start automatically.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
