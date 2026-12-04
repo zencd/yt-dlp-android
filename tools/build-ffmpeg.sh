@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Build the minimal ffmpeg + ffprobe used by the app (arm64-v8a, API 26+).
 #
-# Both programs are static PIE executables with demuxers, muxers and bitstream
-# filters only. That is enough for yt-dlp to merge streams and inspect
-# metadata, without pulling in decoders, encoders or network support.
+# Both programs are static PIE executables with demuxers, muxers, bitstream
+# filters and common audio decoders. The audio decoders are needed to discover
+# sample rate/channel count when remuxing MPEG-TS (HLS) files; video decoding,
+# encoders and network support are disabled.
 #
 # Requirements: curl, tar, and Android NDK 26.1 (or set NDK=/path/to/ndk).
 set -euo pipefail
@@ -12,8 +13,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NDK="${NDK:-$HOME/Library/Android/sdk/ndk/26.1.10909125}"
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/darwin-x86_64"
 API="${API:-26}"
-VERSION="${FFMPEG_VERSION:-7.1.1}"
-WORK="${WORK:-/tmp/ytdlp-android-ffmpeg}"
+VERSION="${FFMPEG_VERSION:-9.1}"
+WORK="${WORK:-${TMPDIR:-/tmp}/ytdlp-android-ffmpeg}"
 
 if [ ! -x "$TOOLCHAIN/bin/aarch64-linux-android${API}-clang" ]; then
   echo "NDK toolchain not found: $TOOLCHAIN" >&2
@@ -38,8 +39,9 @@ cd "ffmpeg-$VERSION"
   --ar="$TOOLCHAIN/bin/llvm-ar" --nm="$TOOLCHAIN/bin/llvm-nm" \
   --ranlib="$TOOLCHAIN/bin/llvm-ranlib" --strip="$TOOLCHAIN/bin/llvm-strip" \
   --disable-doc --disable-debug --disable-ffplay \
-  --disable-avdevice --disable-swscale --disable-swresample --disable-postproc \
+  --disable-avdevice --disable-swscale --disable-swresample \
   --disable-encoders --disable-decoders --disable-filters \
+  --enable-decoder=aac,aac_latm,mp2,mp3,ac3,eac3,opus,vorbis,flac \
   --disable-hwaccels --disable-vulkan --disable-indevs --disable-outdevs \
   --disable-network --disable-zlib --disable-bzlib --disable-lzma --disable-iconv \
   --disable-autodetect --disable-sdl2 \
