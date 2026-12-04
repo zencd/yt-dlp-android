@@ -293,6 +293,25 @@ curl -s -X POST -H "Authorization: Bearer $PASS" \
 curl -s -u ":$PASS" "$HOST/api/downloads"
 ```
 
+### Browser UI
+
+`tools/webui.py` is a small standalone browser UI and local proxy that uses
+only the Python standard library. It serves a page on `127.0.0.1:8080` and
+forwards `/api/*` requests to the REST API, adding the password server-side so
+the browser never sees it:
+
+```bash
+export YTDLP_API_URL=http://192.168.1.50:8765
+export YTDLP_API_PASSWORD='your-password-here'
+python3 tools/webui.py
+```
+
+Then open <http://127.0.0.1:8080>. You can also pass `--api` and `--password`
+explicitly; without a password the script prompts once on a terminal. For a USB
+connection, run `adb forward tcp:8765 tcp:8765` and use the default API URL.
+The UI binds to localhost by default; if you use `--host 0.0.0.0`, note that the
+UI itself has no login.
+
 ## Reliability on OnePlus / Oppo
 
 Android may still freeze long background work on aggressive OEM builds. For
