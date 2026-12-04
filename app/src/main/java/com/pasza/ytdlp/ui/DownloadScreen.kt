@@ -135,7 +135,7 @@ fun DownloadScreen(
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "yt-dlp Downloads log")
+                putExtra(Intent.EXTRA_SUBJECT, "yt-dlp UI log")
                 clipData = android.content.ClipData.newRawUri("yt-dlp log", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

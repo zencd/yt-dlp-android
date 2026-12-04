@@ -1,4 +1,4 @@
-# yt-dlp Downloads (Android)
+# yt-dlp UI (Android)
 
 A small, single-purpose Android app that downloads video URLs through
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), one job at a time, and saves the

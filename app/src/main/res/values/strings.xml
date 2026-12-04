@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">yt-dlp Downloads</string>
+    <string name="app_name">yt-dlp UI</string>
     <string name="add">Add</string>
     <string name="add_url">Add URL</string>
     <string name="url_hint">https://www.youtube.com/watch?v=…</string>

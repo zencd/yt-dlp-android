@@ -30,7 +30,7 @@ object NotificationHelper {
             "Downloads",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Progress of yt-dlp downloads running in the foreground"
+            description = "Progress of downloads running in the foreground"
             setShowBadge(true)
             enableLights(false)
             enableVibration(false)
