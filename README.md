@@ -60,6 +60,122 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 The APK is **arm64-v8a only** and targets Android 10+ (minSdk 29); it is built
 for modern phones such as the OnePlus 13S.
 
+### Release signing
+
+Release builds are signed with the keystore configured in
+`app/build.gradle.kts`. Credentials are read from `local.properties`
+(gitignored) or `RELEASE_*` environment variables, so nothing secret is
+committed. Add these properties to `local.properties`:
+
+```properties
+release.storeFile=/absolute/path/to/release.jks
+release.storePassword=...
+release.keyAlias=...
+release.keyPassword=...
+```
+
+Or set `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and
+`RELEASE_KEY_PASSWORD`.
+
+**Back up the keystore and its password.** Losing them means you cannot publish
+updates that install over an existing copy of the app. If you previously
+installed a debug-signed build, uninstall it before installing a release-signed
+APK; Android refuses to update across different signing keys.
+
+If signing is not configured, Gradle produces
+`app/build/outputs/apk/release/app-release-unsigned.apk`, and the publish script
+refuses to upload it.
+
+## Publishing a release
+
+`tools/publish-release.sh` uploads the current release APK to GitHub Releases.
+It reads the version from `app/version.properties`, never hardcodes it, and
+does not commit, push, delete releases, or bump the version.
+
+### Prerequisites
+
+- The project is a Git repository with a GitHub `origin` remote and at least
+  one pushed commit.
+- Your GitHub account has write access to the repository. A public repository
+  and a free GitHub account are sufficient.
+- [GitHub CLI](https://cli.github.com/) (`gh`) is installed and authenticated.
+- A signed release APK has been built.
+
+Install `gh`:
+
+```bash
+# macOS
+brew install gh
+
+# Debian / Ubuntu
+sudo apt install gh
+
+# Fedora
+sudo dnf install gh
+```
+
+Authenticate once (choose GitHub.com, HTTPS, and log in through the browser):
+
+```bash
+gh auth login
+gh auth status
+```
+
+### Build the release APK
+
+Set the version to today's date (or pass an explicit date), then build:
+
+```bash
+./tools/set-version.sh
+./gradlew :app:assembleRelease
+```
+
+The script reads the APK from `app/build/outputs/apk/release/`, verifies that it
+is signed, and prints the SHA-256 of the uploaded file.
+
+### Publish
+
+```bash
+./tools/publish-release.sh
+```
+
+The script:
+
+1. Checks `gh`, authentication, the repository, and write access.
+2. Reads `versionName` from `app/version.properties` (for example
+   `2026.12.04`) and uses the tag `v2026.12.04`.
+3. Finds the release APK and copies it to
+   `yt-dlp-android-v2026.12.04.apk` in a temporary directory.
+4. Calculates and prints the SHA-256 checksum.
+5. Refuses to continue if the tag or release already exists.
+6. Creates the GitHub Release with automatically generated notes and uploads
+   the APK.
+7. Prints the release URL and a summary.
+
+If a release already exists, bump the version and rebuild instead of trying to
+overwrite it:
+
+```bash
+./tools/set-version.sh
+./gradlew :app:assembleRelease
+./tools/publish-release.sh
+```
+
+### Find and download the APK
+
+Open the repository's **Releases** page, for example:
+
+```text
+https://github.com/OWNER/REPO/releases
+```
+
+The APK is listed under the `v<version>` release as
+`yt-dlp-android-v<version>.apk`. You can also download it with `gh`:
+
+```bash
+gh release download v2026.12.04 --pattern '*.apk'
+```
+
 ## How it works
 
 - **Chaquopy 17.2.0** embeds CPython 3.13 and runs `app/src/main/python/worker.py`

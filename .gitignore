@@ -5,6 +5,12 @@ __pycache__/
 build/
 app/build/
 local.properties
+
+# Signing material must never be committed
+*.jks
+*.keystore
+*.p12
+
 .idea/
 *.iml
 .DS_Store

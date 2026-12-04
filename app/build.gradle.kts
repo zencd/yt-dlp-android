@@ -18,6 +18,39 @@ require(Regex("""\d{4}\.\d{2}\.\d{2}""").matches(appVersionName)) {
 }
 val appVersionCode = appVersionName.replace(".", "").toInt()
 
+// Release signing credentials come from local.properties (gitignored) or
+// RELEASE_* environment variables. Never commit the keystore or passwords.
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.isFile) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(envName: String, propertyName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(propertyName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("RELEASE_STORE_FILE", "release.storeFile")
+val releaseStorePassword = signingValue("RELEASE_STORE_PASSWORD", "release.storePassword")
+val releaseKeyAlias = signingValue("RELEASE_KEY_ALIAS", "release.keyAlias")
+val releaseKeyPassword = signingValue("RELEASE_KEY_PASSWORD", "release.keyPassword")
+val releaseSigningValues = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+)
+require(releaseSigningValues.all { it == null } || releaseSigningValues.all { it != null }) {
+    "Release signing is partially configured. Set all four RELEASE_* environment " +
+        "variables or all four release.* properties in local.properties."
+}
+val hasReleaseSigning = releaseSigningValues.all { it != null }
+if (hasReleaseSigning) {
+    val storeFile = rootProject.file(releaseStoreFile!!)
+    require(storeFile.isFile) { "Release keystore not found: $storeFile" }
+}
+
 android {
     namespace = "com.pasza.ytdlp"
     compileSdk = 35
@@ -35,8 +68,22 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
