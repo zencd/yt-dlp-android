@@ -51,6 +51,7 @@ to rebuild ffmpeg.
 ```bash
 export JAVA_HOME=/path/to/jdk-17
 ./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
