@@ -53,8 +53,10 @@ for modern phones such as the OnePlus 13S.
   support. The audio decoders let ffmpeg discover sample rate/channel count when
   remuxing MPEG-TS/HLS files; yt-dlp uses ffprobe to inspect metadata (for
   example when deciding whether an HLS download needs a fixup). Both are built
-  as PIE executables so Android 10+ will run them from the app's native library
-  directory. `tools/build-ffmpeg.sh` reproduces both builds.
+  as PIE executables with 16 KB page-size alignment, so Android 10+ will run
+  them from the app's native library directory and the APK is compatible with
+  16 KB-page devices (Android 15+). `tools/build-ffmpeg.sh` reproduces both
+  builds.
 - Downloads happen in the app-specific external work directory, then the file
   is copied into `Downloads/YTDLP` via MediaStore and the temporary copy is
   deleted.

@@ -47,7 +47,7 @@ cd "ffmpeg-$VERSION"
   --disable-autodetect --disable-sdl2 \
   --enable-static --disable-shared \
   --enable-small \
-  --extra-ldflags="" \
+  --extra-ldflags="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
   --extra-cflags="-O2"
 
 make -j"$(getconf _NPROCESSORS_ONLN)" ffmpeg ffprobe
