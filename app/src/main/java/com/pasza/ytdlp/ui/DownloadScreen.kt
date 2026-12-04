@@ -243,9 +243,9 @@ fun DownloadScreen(
                     )
                 }
                 item("footer") {
+                    val logPath = viewModel.logFile()?.absolutePath ?: "unavailable"
                     Text(
-                        text = "Videos are saved to Downloads/YTDLP. Log: " +
-                            (viewModel.logFile()?.absolutePath ?: "unavailable"),
+                        text = "Videos are saved to Downloads/YTDLP. Log: $logPath",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -498,7 +498,7 @@ private fun DownloadCard(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(vertical = 16.dp, horizontal=0.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
