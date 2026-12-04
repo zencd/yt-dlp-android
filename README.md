@@ -23,6 +23,25 @@ finished file to the standard **Downloads/YTDLP** folder.
 - Files are published through MediaStore, so they appear immediately in the
   system Downloads app / file managers.
 
+## Versioning
+
+The app uses date-based versions such as `2026.01.30`, stored in
+`app/version.properties`. The Android `versionCode` is derived from the same
+date (`20260130`). The current app version is shown in the top-right menu →
+**Settings**.
+
+Set the version to today's date before a build:
+
+```bash
+./tools/set-version.sh
+```
+
+Or set an explicit date:
+
+```bash
+./tools/set-version.sh 2026.02.15
+```
+
 ## Build
 
 Requirements: JDK 17, Android SDK with platform 35, Python 3.13 available as

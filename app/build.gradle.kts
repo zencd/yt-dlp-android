@@ -1,9 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.chaquo.python")
 }
+
+val appVersionFile = file("version.properties")
+val appVersionProps = Properties().apply {
+    require(appVersionFile.isFile) { "Missing ${appVersionFile.path}" }
+    appVersionFile.inputStream().use { load(it) }
+}
+val appVersionName = appVersionProps.getProperty("versionName")?.trim().orEmpty()
+require(Regex("""\d{4}\.\d{2}\.\d{2}""").matches(appVersionName)) {
+    "versionName in ${appVersionFile.name} must look like 2026.01.30"
+}
+val appVersionCode = appVersionName.replace(".", "").toInt()
 
 android {
     namespace = "com.pasza.ytdlp"
@@ -13,8 +26,8 @@ android {
         applicationId = "com.pasza.ytdlp"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         ndk {
             // Target device: OnePlus 13S (Snapdragon 8 Elite) - 64-bit ARM only.

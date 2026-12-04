@@ -75,6 +75,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pasza.ytdlp.BuildConfig
 import com.pasza.ytdlp.data.DownloadJob
 import com.pasza.ytdlp.data.JobStatus
 import com.pasza.ytdlp.download.FilePublisher
@@ -294,6 +295,16 @@ private fun SettingsDialog(
         title = { Text("Settings") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "App",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                HorizontalDivider()
                 Text(
                     "yt-dlp",
                     style = MaterialTheme.typography.titleMedium,

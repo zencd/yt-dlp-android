@@ -1,5 +1,7 @@
 .gradle/
 .kotlin/
+__pycache__/
+*.pyc
 build/
 app/build/
 local.properties
