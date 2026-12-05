@@ -1,6 +1,7 @@
 package com.pasza.ytdlp.download
 
 import android.content.ContentValues
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
@@ -19,6 +20,50 @@ object FilePublisher {
         val uri: Uri,
         val mimeType: String,
     )
+
+    data class Existing(
+        val displayName: String,
+        val relativePath: String,
+        val uri: Uri,
+        val size: Long,
+    )
+
+    /**
+     * Looks for a finished file with exactly [displayName] in Download/YTDLP.
+     * Only entries owned by this app are visible without storage permissions,
+     * which is exactly the set of files this app published before.
+     */
+    fun findExisting(context: Context, displayName: String): Existing? {
+        val resolver = context.contentResolver
+        val relativePath = Environment.DIRECTORY_DOWNLOADS + "/YTDLP/"
+        val projection = arrayOf(
+            MediaStore.Downloads._ID,
+            MediaStore.Downloads.DISPLAY_NAME,
+            MediaStore.Downloads.RELATIVE_PATH,
+            MediaStore.Downloads.SIZE,
+        )
+        val selection =
+            "${MediaStore.Downloads.RELATIVE_PATH}=? AND " +
+                "${MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+                "${MediaStore.Downloads.IS_PENDING}=0"
+        val args = arrayOf(relativePath, displayName)
+        return resolver.query(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            args,
+            null,
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val id = cursor.getLong(0)
+            Existing(
+                displayName = cursor.getString(1) ?: displayName,
+                relativePath = cursor.getString(2) ?: relativePath,
+                uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id),
+                size = cursor.getLong(3),
+            )
+        }
+    }
 
     fun publish(
         context: Context,

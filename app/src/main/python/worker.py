@@ -292,11 +292,18 @@ def _pick_output(dest_dir):
     return best
 
 
-def download(url, dest_dir, log_path, ffmpeg_path, control, progress):
+def download(url, dest_dir, log_path, ffmpeg_path, control, progress, existing=None):
     """Download one URL into dest_dir.
+
+    ``existing`` is an optional Java object with a ``lookup(filename)`` method
+    that returns JSON for a matching file in the public Downloads folder (or
+    None).  When a match is found the download is skipped and the caller marks
+    the job as completed.
 
     Returns a JSON string:
       {"status": "completed", "filepath": "...", "title": "...", "size": n}
+      {"status": "exists", "outputName": "...", "outputPath": "...",
+       "outputUri": "...", "title": "...", "size": n}
       {"status": "cancelled"}
       {"status": "error", "error": "..."}
     """
@@ -516,6 +523,26 @@ def download(url, dest_dir, log_path, ffmpeg_path, control, progress):
                 "total": int(total),
                 "percent": 0.0,
             })
+
+            # If the target file is already in the public Downloads folder we
+            # do not download it again; the Kotlin side will mark this job as
+            # completed and reuse the existing file.
+            if existing is not None:
+                try:
+                    expected_name = os.path.basename(ydl.prepare_filename(pre) or "")
+                    if expected_name:
+                        found = existing.lookup(expected_name)
+                        if found:
+                            data = json.loads(found)
+                            data["status"] = "exists"
+                            data["title"] = title or ""
+                            log.info(
+                                "Skipping download; file already exists: %s",
+                                expected_name,
+                            )
+                            return json.dumps(data)
+                except Exception:
+                    log.exception("Could not check for an existing target file")
 
             # Pass 2: reuse the processed metadata and actually download.
             info = ydl.process_ie_result(pre, download=True)

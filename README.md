@@ -8,6 +8,9 @@ finished file to the standard **Downloads/YTDLP** folder.
 
 - Add any `http(s)` URL; jobs are queued and run one at a time. Adding a URL
   that is already in the list is ignored with a short message.
+- Before downloading, the app checks `Downloads/YTDLP` for the target file. If
+  it is already there the job is marked completed and the file is not
+  downloaded again.
 - Live progress: percent, bytes, speed, ETA, current phase (video / audio /
   merging / saving).
 - Pause and resume (partial `.part` data is kept), or stop and delete a job.

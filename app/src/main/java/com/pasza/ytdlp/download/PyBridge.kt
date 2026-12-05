@@ -21,6 +21,9 @@ data class WorkerResult(
     val title: String? = null,
     val size: Long = 0L,
     val error: String? = null,
+    val outputName: String? = null,
+    val outputPath: String? = null,
+    val outputUri: String? = null,
 ) {
     companion object {
         fun parse(raw: String?): WorkerResult {
@@ -33,6 +36,9 @@ data class WorkerResult(
                     title = o.optString("title", "").ifBlank { null },
                     size = o.optLong("size", 0L),
                     error = o.optString("error", "").ifBlank { null },
+                    outputName = o.optString("outputName", "").ifBlank { null },
+                    outputPath = o.optString("outputPath", "").ifBlank { null },
+                    outputUri = o.optString("outputUri", "").ifBlank { null },
                 )
             } catch (t: Throwable) {
                 WorkerResult("error", error = "Bad response from yt-dlp: $raw")
@@ -52,6 +58,24 @@ class PyProgress(private val sink: (String) -> Unit) {
     @Suppress("unused")
     fun onProgress(payload: String) {
         sink(payload)
+    }
+}
+
+/**
+ * Java-visible lookup for an already-published file.  Python calls
+ * [lookup] with the filename yt-dlp is about to write and gets back JSON with
+ * the MediaStore details, or null when the file is not present.
+ */
+class PyExistingFile(private val context: Context) {
+    @Suppress("unused")
+    fun lookup(filename: String): String? {
+        val existing = FilePublisher.findExisting(context, filename) ?: return null
+        return JSONObject().apply {
+            put("outputName", existing.displayName)
+            put("outputPath", existing.relativePath + existing.displayName)
+            put("outputUri", existing.uri.toString())
+            put("size", existing.size)
+        }.toString()
     }
 }
 
@@ -143,6 +167,7 @@ object PyBridge {
         logPath: String,
         control: PyControl,
         progress: PyProgress,
+        existing: PyExistingFile,
     ): String {
         ensurePython(context)
         val ffmpeg = ffmpegPath(context)
@@ -158,6 +183,7 @@ object PyBridge {
             ffmpeg,
             control,
             progress,
+            existing,
         ).toString()
     }
 }

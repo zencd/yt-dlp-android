@@ -277,6 +277,7 @@ class DownloadEngine private constructor(private val app: Application) {
                 logPath = AppLog.path(app),
                 control = PyControl(cancelFlag),
                 progress = PyProgress { payload -> handleProgress(jobId, payload) },
+                existing = PyExistingFile(app),
             )
         } catch (t: Throwable) {
             AppLog.e("ENGINE", "Python bridge failed for $jobId", t)
@@ -293,10 +294,49 @@ class DownloadEngine private constructor(private val app: Application) {
         val result = WorkerResult.parse(raw)
         when (result.status) {
             "completed" -> completeJob(jobId, result)
+            "exists" -> completeExistingJob(jobId, result)
             "cancelled" -> handleCancelled(jobId)
             else -> failJob(jobId, result.error ?: "Unknown yt-dlp error")
         }
         finishWorker(jobId)
+    }
+
+    /**
+     * The target file was already in Downloads, so yt-dlp was not asked to
+     * download it.  Mark the job as completed and point at the existing file.
+     */
+    private fun completeExistingJob(jobId: String, result: WorkerResult) {
+        if (result.outputName == null) {
+            failJob(jobId, "Found an existing file but its details were missing")
+            return
+        }
+        result.title?.takeIf { it.isNotBlank() }?.let { title ->
+            mutate(jobId) { it.copy(title = title) }
+        }
+        val size = result.size.coerceAtLeast(0L)
+        mutate(jobId) {
+            it.copy(
+                status = JobStatus.COMPLETED,
+                phase = "Already downloaded",
+                progress = 100f,
+                message = "File already exists; download skipped.",
+                error = null,
+                outputName = result.outputName,
+                outputPath = result.outputPath,
+                outputUri = result.outputUri,
+                downloadedBytes = size,
+                totalBytes = size,
+                speedBytesPerSecond = 0L,
+                etaSeconds = null,
+            )
+        }
+        persist()
+        find(jobId)?.let { NotificationHelper.notifyCompleted(app, it) }
+        AppLog.d(
+            "ENGINE",
+            "Job $jobId skipped; file already exists: ${result.outputPath}",
+        )
+        runCatching { workDir(jobId).deleteRecursively() }
     }
 
     private fun completeJob(jobId: String, result: WorkerResult) {
