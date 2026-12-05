@@ -83,6 +83,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pasza.ytdlp.BuildConfig
 import com.pasza.ytdlp.data.DownloadJob
 import com.pasza.ytdlp.data.JobStatus
+import com.pasza.ytdlp.download.EnqueueResult
 import com.pasza.ytdlp.download.FilePublisher
 import com.pasza.ytdlp.download.NotificationHelper
 import com.pasza.ytdlp.download.VersionInfo
@@ -293,9 +294,13 @@ fun DownloadScreen(
         AddUrlDialog(
             onDismiss = { showAddDialog = false },
             onAdd = { url ->
-                viewModel.addUrl(url)
+                val message = when (val result = viewModel.addUrl(url)) {
+                    is EnqueueResult.Queued -> "Added to queue"
+                    EnqueueResult.DuplicateUrl -> "Already in the download list"
+                    EnqueueResult.UnsupportedUrl -> "Unsupported URL"
+                }
                 showAddDialog = false
-                scope.launch { snackbar.showSnackbar("Added to queue") }
+                scope.launch { snackbar.showSnackbar(message) }
             },
         )
     }

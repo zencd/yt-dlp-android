@@ -6,7 +6,8 @@ finished file to the standard **Downloads/YTDLP** folder.
 
 ## Features
 
-- Add any `http(s)` URL; jobs are queued and run one at a time.
+- Add any `http(s)` URL; jobs are queued and run one at a time. Adding a URL
+  that is already in the list is ignored with a short message.
 - Live progress: percent, bytes, speed, ETA, current phase (video / audio /
   merging / saving).
 - Pause and resume (partial `.part` data is kept), or stop and delete a job.
@@ -242,13 +243,14 @@ credentials return `401`.
 | --- | --- | --- |
 | `GET` | `/api/health` | Returns `{"status":"ok"}`. |
 | `GET` | `/api/downloads` | Returns a JSON array with every job and all metadata (id, url, title, status, phase, progress, bytes, speed, ETA, message, error, output file, timestamps). |
-| `POST` | `/api/downloads` | Adds a download. Body: `{"url":"https://…"}`. Returns `201` and the new job. |
+| `POST` | `/api/downloads` | Adds a download. Body: `{"url":"https://…"}`. Returns `201` and the new job, or `409` if the URL is already in the list. |
 | `POST` | `/api/downloads/{id}/start` | Queues or resumes a job. Returns `200` with the updated job. |
 | `POST` | `/api/downloads/{id}/pause` | Pauses an active or queued job. Returns `202` with the updated job. |
 | `POST` | `/api/downloads/{id}/stop` | Stops an active job (asynchronously, status becomes `STOPPING`) or removes a job that is not running. Returns `202` for an active job, `204` otherwise. |
 
 `404` means the job id is unknown; `409` means the action does not apply to the
-job's current state (for example starting a completed job).
+job's current state (for example starting a completed job) or that the URL is
+already in the download list.
 
 For a USB connection instead of Wi-Fi, forward the port and use localhost:
 

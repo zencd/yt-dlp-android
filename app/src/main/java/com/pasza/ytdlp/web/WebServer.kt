@@ -3,6 +3,7 @@ package com.pasza.ytdlp.web
 import com.pasza.ytdlp.data.JobStatus
 import com.pasza.ytdlp.data.toJsonArray
 import com.pasza.ytdlp.download.DownloadEngine
+import com.pasza.ytdlp.download.EnqueueResult
 import com.pasza.ytdlp.log.AppLog
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -204,8 +205,14 @@ class WebServer(
             .getOrDefault("")
             .trim()
         if (url.isBlank()) return Response(400, errorJson("missing 'url'"))
-        val job = engine.enqueue(url) ?: return Response(400, errorJson("unsupported URL"))
-        return Response(201, job.toJson().toString())
+        return when (val result = engine.enqueue(url)) {
+            is EnqueueResult.Queued ->
+                Response(201, result.job.toJson().toString())
+            EnqueueResult.DuplicateUrl ->
+                Response(409, errorJson("URL is already in the download list"))
+            EnqueueResult.UnsupportedUrl ->
+                Response(400, errorJson("unsupported URL"))
+        }
     }
 
     private fun startJob(id: String): Response {

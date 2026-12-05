@@ -46,6 +46,7 @@ class DownloadEngine private constructor(private val app: Application) {
     private val store = JobStore(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val workerLock = Any()
+    private val enqueueLock = Any()
 
     private val _jobs = MutableStateFlow<List<DownloadJob>>(emptyList())
     val jobs: StateFlow<List<DownloadJob>> = _jobs.asStateFlow()
@@ -98,19 +99,26 @@ class DownloadEngine private constructor(private val app: Application) {
         }
     }
 
-    fun enqueue(url: String): DownloadJob? {
+    fun enqueue(url: String): EnqueueResult {
         val clean = url.trim()
         if (!isSupportedUrl(clean)) {
             AppLog.e("ENGINE", "Rejected unsupported URL: $clean")
-            return null
+            return EnqueueResult.UnsupportedUrl
         }
-        val job = DownloadJob(id = UUID.randomUUID().toString(), url = clean)
-        _jobs.update { it + job }
+        val job = synchronized(enqueueLock) {
+            if (_jobs.value.any { it.url == clean }) {
+                AppLog.d("ENGINE", "Skipped duplicate URL: $clean")
+                return EnqueueResult.DuplicateUrl
+            }
+            DownloadJob(id = UUID.randomUUID().toString(), url = clean).also { created ->
+                _jobs.update { it + created }
+            }
+        }
         persist()
         AppLog.d("ENGINE", "Queued ${job.id}: $clean")
         ensureService()
         pump()
-        return job
+        return EnqueueResult.Queued(job)
     }
 
     fun pause(id: String) {
