@@ -414,6 +414,20 @@ private fun SettingsDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Button(
+                    onClick = onUpgrade,
+                    enabled = !busy && !queueBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (busy) "Upgrading…" else "Upgrade yt-dlp")
+                }
 
                 HorizontalDivider()
                 Text(
@@ -503,21 +517,6 @@ private fun SettingsDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = onUpgrade,
-                enabled = !busy && !queueBusy,
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(if (busy) "Upgrading…" else "Upgrade yt-dlp")
-            }
-        },
-        dismissButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
         },
     )
