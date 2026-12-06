@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.PowerManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -32,7 +28,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,26 +65,19 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pasza.ytdlp.BuildConfig
 import com.pasza.ytdlp.data.DownloadJob
 import com.pasza.ytdlp.data.JobStatus
 import com.pasza.ytdlp.download.EnqueueResult
 import com.pasza.ytdlp.download.FilePublisher
 import com.pasza.ytdlp.download.NotificationHelper
-import com.pasza.ytdlp.download.VersionInfo
-import com.pasza.ytdlp.log.AppLog
 import com.pasza.ytdlp.web.WebServerController
-import com.pasza.ytdlp.web.WebServerSettings
 import com.pasza.ytdlp.web.WebServerState
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -164,6 +152,18 @@ fun DownloadScreen(
         } catch (t: Throwable) {
             scope.launch { snackbar.showSnackbar("Could not share log: ${t.message}") }
         }
+    }
+
+    if (showSettings) {
+        SettingsScreen(
+            version = version,
+            state = updateState,
+            queueBusy = queueBusy,
+            webState = webState,
+            onUpgrade = viewModel::upgradeYtDlp,
+            onBack = { showSettings = false },
+        )
+        return
     }
 
     Scaffold(
@@ -300,226 +300,6 @@ fun DownloadScreen(
             },
         )
     }
-
-    if (showSettings) {
-        SettingsDialog(
-            version = version,
-            state = updateState,
-            queueBusy = queueBusy,
-            webState = webState,
-            onUpgrade = viewModel::upgradeYtDlp,
-            onDismiss = { showSettings = false },
-        )
-    }
-}
-
-@Composable
-private fun SettingsDialog(
-    version: VersionInfo?,
-    state: YtDlpUpdateState,
-    queueBusy: Boolean,
-    webState: WebServerState,
-    onUpgrade: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val busy = state is YtDlpUpdateState.Checking ||
-        state is YtDlpUpdateState.Downloading ||
-        state is YtDlpUpdateState.Installing
-    var password by remember { mutableStateOf(WebServerSettings.password(context)) }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var passwordError by remember { mutableStateOf<String?>(null) }
-    var passwordSaved by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Settings") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    "App",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                HorizontalDivider()
-                Text(
-                    "yt-dlp",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = version?.let {
-                        val origin = if (it.source == "updated") "downloaded update" else "bundled with app"
-                        "Installed: ${it.ytDlp} ($origin, Python ${it.python})"
-                    } ?: "Installed: loading version…",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    "Downloads the newest official yt-dlp release from PyPI and starts using it " +
-                        "for new downloads. No app reinstall needed.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                when (state) {
-                    YtDlpUpdateState.Idle -> Unit
-                    YtDlpUpdateState.Checking -> Text(
-                        "Checking PyPI for the latest version…",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    is YtDlpUpdateState.Downloading -> Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            "Downloading yt-dlp ${state.version}… ${state.percent}%",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        LinearProgressIndicator(
-                            progress = { (state.percent / 100f).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    is YtDlpUpdateState.Installing -> Text(
-                        "Installing yt-dlp ${state.version}…",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    is YtDlpUpdateState.UpToDate -> Text(
-                        "yt-dlp ${state.version} is already the latest version.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    is YtDlpUpdateState.Updated -> Text(
-                        "Updated from ${state.from} to ${state.to}. New downloads use it now.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    is YtDlpUpdateState.Failed -> Text(
-                        state.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                if (queueBusy) {
-                    Text(
-                        "Finish or stop the current download before upgrading.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Button(
-                    onClick = onUpgrade,
-                    enabled = !busy && !queueBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (busy) "Upgrading…" else "Upgrade yt-dlp")
-                }
-
-                HorizontalDivider()
-                Text(
-                    "Web server",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = when (webState) {
-                        WebServerState.Stopped -> "Stopped"
-                        WebServerState.Starting -> "Starting…"
-                        WebServerState.Stopping -> "Stopping…"
-                        is WebServerState.Running -> "Running at ${webState.url}"
-                        is WebServerState.Error -> "Error: ${webState.message}"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (webState is WebServerState.Error) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                )
-                Text(
-                    "Start or stop it from the ⋮ menu. Every API request must send this " +
-                        "password as a Bearer token (or use it as the HTTP Basic password).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        passwordError = null
-                        passwordSaved = false
-                    },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        TextButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Text(if (passwordVisible) "Hide" else "Show")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                passwordError?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                if (passwordSaved) {
-                    Text(
-                        "Password saved.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            password = WebServerSettings.generatePassword()
-                            passwordError = null
-                            passwordSaved = false
-                        },
-                    ) { Text("Generate") }
-                    Button(
-                        onClick = {
-                            val saved = WebServerSettings.setPassword(context, password)
-                            if (saved) {
-                                password = password.trim()
-                                passwordError = null
-                                passwordSaved = true
-                            } else {
-                                passwordError = "Use at least " +
-                                    "${WebServerSettings.MIN_PASSWORD_LENGTH} characters."
-                                passwordSaved = false
-                            }
-                        },
-                    ) { Text("Save password") }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
-    )
 }
 
 @Composable
