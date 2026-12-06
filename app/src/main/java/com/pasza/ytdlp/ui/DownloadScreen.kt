@@ -293,12 +293,8 @@ fun DownloadScreen(
     if (showAddDialog) {
         AddUrlDialog(
             onDismiss = { showAddDialog = false },
-            onAdd = { url ->
-                val message = when (val result = viewModel.addUrl(url)) {
-                    is EnqueueResult.Queued -> "Added to queue"
-                    EnqueueResult.DuplicateUrl -> "Already in the download list"
-                    EnqueueResult.UnsupportedUrl -> "Unsupported URL"
-                }
+            onAdd = { input ->
+                val message = addResultMessage(viewModel.addUrls(input))
                 showAddDialog = false
                 scope.launch { snackbar.showSnackbar(message) }
             },
@@ -792,20 +788,21 @@ private fun DownloadCard(
 private fun AddUrlDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
     val clipboard = LocalClipboardManager.current
     var url by remember { mutableStateOf("") }
-    val valid = url.trim().let { it.startsWith("http://") || it.startsWith("https://") }
+    val valid = splitUrlInput(url).any(::isHttpUrl)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add URL") },
+        title = { Text("Add URLs") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Video URL") },
+                    label = { Text("Video URLs") },
                     placeholder = { Text("https://www.youtube.com/watch?v=…") },
                     singleLine = false,
-                    maxLines = 4,
+                    minLines = 3,
+                    maxLines = 6,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Done,
@@ -819,7 +816,8 @@ private fun AddUrlDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
                     TextButton(onClick = { url = "" }) { Text("Clear") }
                 }
                 Text(
-                    "The video is downloaded at the best quality and saved to " +
+                    "Paste one or more URLs separated by spaces or newlines. " +
+                        "Each video is downloaded at the best quality and saved to " +
                         "Downloads/YTDLP.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -828,7 +826,7 @@ private fun AddUrlDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
         },
         confirmButton = {
             TextButton(
-                onClick = { onAdd(url.trim()) },
+                onClick = { onAdd(url) },
                 enabled = valid,
             ) { Text("Add") }
         },
@@ -836,6 +834,32 @@ private fun AddUrlDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+private fun addResultMessage(results: List<EnqueueResult>): String {
+    if (results.isEmpty()) return "No URLs found"
+    if (results.size == 1) {
+        return when (results.single()) {
+            is EnqueueResult.Queued -> "Added to queue"
+            EnqueueResult.DuplicateUrl -> "Already in the download list"
+            EnqueueResult.UnsupportedUrl -> "Unsupported URL"
+        }
+    }
+    val queued = results.count { it is EnqueueResult.Queued }
+    val duplicates = results.count { it is EnqueueResult.DuplicateUrl }
+    val unsupported = results.count { it is EnqueueResult.UnsupportedUrl }
+    val parts = buildList {
+        if (queued > 0) {
+            add("Added $queued download${if (queued == 1) "" else "s"}")
+        }
+        if (duplicates > 0) {
+            add("$duplicates already in the list")
+        }
+        if (unsupported > 0) {
+            add("$unsupported unsupported")
+        }
+    }
+    return parts.joinToString("; ")
 }
 
 @Composable

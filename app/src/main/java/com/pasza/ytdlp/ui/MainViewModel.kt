@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pasza.ytdlp.data.DownloadJob
 import com.pasza.ytdlp.data.JobStatus
 import com.pasza.ytdlp.download.DownloadEngine
+import com.pasza.ytdlp.download.EnqueueResult
 import com.pasza.ytdlp.download.PyBridge
 import com.pasza.ytdlp.download.VersionInfo
 import com.pasza.ytdlp.download.YtDlpUpdater
@@ -39,7 +40,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateState = MutableStateFlow<YtDlpUpdateState>(YtDlpUpdateState.Idle)
     val updateState: StateFlow<YtDlpUpdateState> = _updateState.asStateFlow()
 
-    fun addUrl(url: String) = engine.enqueue(url)
+    fun addUrls(input: String): List<EnqueueResult> =
+        splitUrlInput(input).map { engine.enqueue(it) }
     fun pause(id: String) = engine.pause(id)
     fun resume(id: String) = engine.resume(id)
     fun stop(id: String) = engine.stop(id)
