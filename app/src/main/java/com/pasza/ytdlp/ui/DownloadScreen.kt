@@ -694,7 +694,7 @@ private fun DownloadCard(
             ) {
                 if (job.totalBytes > 0) {
                     Text(
-                        "${formatBytes(job.downloadedBytes)} / ${formatBytes(job.totalBytes)}",
+                        "${formatBytes(job.downloadedBytes, "%.3f")} / ${formatBytes(job.totalBytes)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -929,7 +929,8 @@ private fun statusColor(status: JobStatus): Color = when (status) {
     JobStatus.FAILED -> Color(0xFFFF6B6B)
 }
 
-fun formatBytes(bytes: Long): String {
+fun formatBytes(bytes: Long, numFormat: String?=null): String {
+    val fmt = numFormat ?: "%.1f"
     if (bytes <= 0) return "0 B"
     val units = arrayOf("B", "KiB", "MiB", "GiB", "TiB")
     var value = bytes.toDouble()
@@ -941,6 +942,6 @@ fun formatBytes(bytes: Long): String {
     return if (index == 0) {
         "${bytes} B"
     } else {
-        String.format(Locale.US, "%.1f %s", value, units[index])
+        String.format(Locale.US, "$fmt %s", value, units[index])
     }
 }
