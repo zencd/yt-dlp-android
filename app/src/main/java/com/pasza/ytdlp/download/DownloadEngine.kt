@@ -155,6 +155,7 @@ class DownloadEngine private constructor(private val app: Application) {
                 error = null,
                 etaSeconds = null,
                 speedBytesPerSecond = 0L,
+                autoRetried = false,
             )
         }
         persist()
@@ -449,7 +450,46 @@ class DownloadEngine private constructor(private val app: Application) {
         }
         if (_jobs.value.any { it.status == JobStatus.QUEUED }) {
             pump()
+        } else if (cancelIntent.get() == null) {
+            retryFailedJobs()
         }
+    }
+
+    /**
+     * Called once the queue is empty.  Every failed job gets one automatic
+     * retry so a transient network problem does not require manual action.
+     * Manual "Retry" resets the flag, allowing a fresh automatic retry later.
+     */
+    private fun retryFailedJobs() {
+        val retryable = _jobs.value.filter {
+            it.status == JobStatus.FAILED && !it.autoRetried
+        }
+        if (retryable.isEmpty()) return
+        val ids = retryable.mapTo(HashSet()) { it.id }
+        _jobs.update { list ->
+            list.map { job ->
+                if (job.id in ids) {
+                    job.copy(
+                        status = JobStatus.QUEUED,
+                        phase = "Queued",
+                        progress = 0f,
+                        downloadedBytes = 0L,
+                        totalBytes = 0L,
+                        speedBytesPerSecond = 0L,
+                        etaSeconds = null,
+                        message = "Retrying after failure",
+                        error = null,
+                        autoRetried = true,
+                    )
+                } else {
+                    job
+                }
+            }
+        }
+        persist()
+        AppLog.d("ENGINE", "Queue finished; retrying ${ids.size} failed job(s)")
+        ensureService()
+        pump()
     }
 
     private fun handleProgress(jobId: String, payload: String) {

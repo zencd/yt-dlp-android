@@ -40,6 +40,7 @@ data class DownloadJob(
     val outputUri: String? = null,
     val outputPath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    val autoRetried: Boolean = false,
 ) {
     val displayTitle: String
         get() = title.ifBlank { url }
@@ -64,6 +65,7 @@ data class DownloadJob(
         outputUri?.let { put("outputUri", it) }
         outputPath?.let { put("outputPath", it) }
         put("createdAt", createdAt)
+        put("autoRetried", autoRetried)
     }
 
     companion object {
@@ -85,6 +87,7 @@ data class DownloadJob(
             outputUri = o.optString("outputUri", "").ifBlank { null },
             outputPath = o.optString("outputPath", "").ifBlank { null },
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+            autoRetried = o.optBoolean("autoRetried", false),
         )
     }
 }

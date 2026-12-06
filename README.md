@@ -15,6 +15,9 @@ finished file to the standard **Downloads/YTDLP** folder.
 - Live progress: percent, bytes, speed, ETA, current phase (video / audio /
   merging / saving).
 - Pause and resume (partial `.part` data is kept), or stop and delete a job.
+- Retries wait 30 seconds between attempts, so DNS/network outages are not
+  burned through in one second. When the queue becomes empty, failed
+  downloads get one automatic retry; manual Retry resets that allowance.
 - Foreground service with `specialUse` type, partial wake lock and
   high-performance Wi-Fi lock, so downloads keep running with the screen off
   or after the app is swiped away from Recents.

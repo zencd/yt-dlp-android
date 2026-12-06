@@ -26,6 +26,15 @@ MEDIA_EXTS = {
     ".mp3", ".opus", ".ogg", ".oga", ".wav", ".aac", ".m4v", ".3gp",
 }
 
+# DNS failures and similar transient network errors can make yt-dlp retry
+# very quickly.  Waiting between attempts gives the network time to recover
+# instead of burning through all 20 retries in one second.
+RETRY_DELAY_SECONDS = 30
+
+
+def _retry_delay(n):
+    return RETRY_DELAY_SECONDS
+
 
 class Cancelled(Exception):
     pass
@@ -486,6 +495,12 @@ def download(url, dest_dir, log_path, ffmpeg_path, control, progress, existing=N
         "fragment_retries": 20,
         "extractor_retries": 5,
         "file_access_retries": 5,
+        "retry_sleep_functions": {
+            "http": _retry_delay,
+            "fragment": _retry_delay,
+            "extractor": _retry_delay,
+            "file_access": _retry_delay,
+        },
         "socket_timeout": 30,
         "concurrent_fragment_downloads": 4,
         "progress_hooks": [progress_hook],
