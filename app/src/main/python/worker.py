@@ -264,7 +264,7 @@ def _human_bytes(n):
         return "?"
     for unit in ("B", "KiB", "MiB", "GiB"):
         if n < 1024.0 or unit == "GiB":
-            return f"{n:.1f}{unit}" if unit != "B" else f"{int(n)}B"
+            return f"{n:.3f}{unit}" if unit != "B" else f"{int(n)}B"
         n /= 1024.0
     return "?"
 
@@ -420,7 +420,7 @@ def download(url, dest_dir, log_path, ffmpeg_path, control, progress, existing=N
             if now - last_log["t"] >= 5.0:
                 last_log["t"] = now
                 log.info(
-                    "%s: %.1f%% (%s / %s) at %s/s ETA %ss",
+                    "%s: %.3f%% (%s / %s) at %s/s ETA %ss",
                     phase, pct, _human_bytes(done),
                     _human_bytes(total) if total else "?",
                     _human_bytes(speed), eta if eta is not None else "?",
