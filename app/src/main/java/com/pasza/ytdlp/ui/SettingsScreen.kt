@@ -12,21 +12,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,10 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -70,6 +70,7 @@ fun SettingsScreen(
     var passwordError by remember { mutableStateOf<String?>(null) }
     var passwordSaved by remember { mutableStateOf(false) }
     var networkMode by remember { mutableStateOf(DownloadNetworkSettings.mode(context)) }
+    var networkExpanded by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
 
@@ -198,27 +199,37 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            DownloadNetworkMode.entries.forEach { mode ->
-                Row(
+            ExposedDropdownMenuBox(
+                expanded = networkExpanded,
+                onExpandedChange = { networkExpanded = it },
+            ) {
+                OutlinedTextField(
+                    value = networkMode.label,
+                    onValueChange = {},
+                    readOnly = true,
+                    singleLine = true,
+                    label = { Text("Network") },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = networkExpanded)
+                    },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = networkMode == mode,
-                            role = Role.RadioButton,
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+                )
+                ExposedDropdownMenu(
+                    expanded = networkExpanded,
+                    onDismissRequest = { networkExpanded = false },
+                ) {
+                    DownloadNetworkMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = { Text(mode.label) },
                             onClick = {
                                 networkMode = mode
                                 DownloadNetworkSettings.setMode(context, mode)
+                                networkExpanded = false
                             },
                         )
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = networkMode == mode,
-                        onClick = null,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(mode.label, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
 

@@ -14,9 +14,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * every other connection keep using the system default network.
  */
 enum class DownloadNetworkMode(val key: String, val label: String) {
-    WIFI_ONLY("wifi", "Only Wi-Fi"),
-    CELLULAR_ONLY("cellular", "Only cellular"),
-    ANY_PREFER_WIFI("any", "Any network (prefer Wi-Fi)");
+    WIFI_ONLY("wifi", "Wi-Fi only"),
+    CELLULAR_ONLY("cellular", "Cellular only"),
+    ANY_PREFER_WIFI("any", "Prefer Wi-Fi");
 
     companion object {
         fun fromKey(key: String?): DownloadNetworkMode =
