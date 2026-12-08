@@ -36,6 +36,73 @@ def _retry_delay(n):
     return RETRY_DELAY_SECONDS
 
 
+# The Settings screen lets the user restrict downloads to Wi-Fi or cellular.
+# Kotlin selects the matching android.net.Network before a job starts; the
+# helpers below make every Python socket use that network without touching
+# sockets opened by the rest of the app (update checks, the REST server).
+_NET_BINDING = {"installed": False, "binder": None}
+_NET_ACTIVE = {"enabled": False}
+
+
+def _install_network_binding():
+    if _NET_BINDING["installed"]:
+        return _NET_BINDING["binder"]
+    _NET_BINDING["installed"] = True
+    try:
+        import socket as socket_module
+        from java import jclass
+
+        binder = jclass("com.pasza.ytdlp.download.DownloadNetworkBinder")
+        parcel = jclass("android.os.ParcelFileDescriptor")
+    except Exception:
+        return None
+
+    original_connect = socket_module.socket.connect
+    original_connect_ex = socket_module.socket.connect_ex
+
+    def bind(sock):
+        if not _NET_ACTIVE["enabled"]:
+            return
+        try:
+            fd = parcel.fromFd(sock.fileno())
+        except Exception:
+            return
+        try:
+            binder.bindSocket(fd.getFileDescriptor())
+        finally:
+            fd.close()
+
+    def connect(self, address):
+        bind(self)
+        return original_connect(self, address)
+
+    def connect_ex(self, address):
+        bind(self)
+        return original_connect_ex(self, address)
+
+    socket_module.socket.connect = connect
+    socket_module.socket.connect_ex = connect_ex
+    _NET_BINDING["binder"] = binder
+    return binder
+
+
+def _begin_network_binding(log=None):
+    """Enable socket binding for the current download, if Kotlin asked for it."""
+    binder = _install_network_binding()
+    try:
+        enabled = binder is not None and bool(binder.hasBinding())
+    except Exception:
+        enabled = False
+    _NET_ACTIVE["enabled"] = enabled
+    if enabled and log is not None:
+        log.info("Download sockets are bound to the selected network")
+    return enabled
+
+
+def _end_network_binding():
+    _NET_ACTIVE["enabled"] = False
+
+
 class Cancelled(Exception):
     pass
 
@@ -520,6 +587,7 @@ def download(url, dest_dir, log_path, ffmpeg_path, control, progress, existing=N
         "trim_file_name": 0,
     }
 
+    _begin_network_binding(log)
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             # Pass 1: metadata only.  This gives us the title and the sizes of
@@ -584,6 +652,7 @@ def download(url, dest_dir, log_path, ffmpeg_path, control, progress, existing=N
         log.exception("Download failed")
         return json.dumps({"status": "error", "error": str(exc)})
     finally:
+        _end_network_binding()
         try:
             progress.onProgress(json.dumps({"status": "idle"}))
         except Exception:

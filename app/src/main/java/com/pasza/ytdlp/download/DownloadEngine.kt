@@ -250,6 +250,19 @@ class DownloadEngine private constructor(private val app: Application) {
             finishWorker(jobId)
             return
         }
+
+        val networkMode = DownloadNetworkSettings.mode(app)
+        val network = DownloadNetworkBinder.select(app, networkMode)
+        if (networkMode != DownloadNetworkMode.ANY_PREFER_WIFI && network == null) {
+            val label = if (networkMode == DownloadNetworkMode.WIFI_ONLY) "Wi-Fi" else "cellular"
+            AppLog.d("ENGINE", "Download blocked: no $label network available")
+            failJob(jobId, "No $label network available. Change the download network in Settings.")
+            finishWorker(jobId)
+            return
+        }
+        DownloadNetworkBinder.activate(network)
+        AppLog.d("ENGINE", "Download network: ${networkMode.key}")
+
         val dest = workDir(jobId)
         dest.mkdirs()
 
@@ -444,6 +457,7 @@ class DownloadEngine private constructor(private val app: Application) {
     }
 
     private fun finishWorker(jobId: String) {
+        DownloadNetworkBinder.activate(null)
         synchronized(workerLock) {
             if (activeId == jobId) activeId = null
             worker = null

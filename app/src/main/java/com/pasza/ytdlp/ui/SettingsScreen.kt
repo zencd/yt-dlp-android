@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,13 +36,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.pasza.ytdlp.BuildConfig
+import com.pasza.ytdlp.download.DownloadNetworkMode
+import com.pasza.ytdlp.download.DownloadNetworkSettings
 import com.pasza.ytdlp.download.VersionInfo
 import com.pasza.ytdlp.web.WebServerSettings
 import com.pasza.ytdlp.web.WebServerState
@@ -63,6 +69,7 @@ fun SettingsScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     var passwordSaved by remember { mutableStateOf(false) }
+    var networkMode by remember { mutableStateOf(DownloadNetworkSettings.mode(context)) }
 
     BackHandler(onBack = onBack)
 
@@ -177,6 +184,42 @@ fun SettingsScreen(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(if (busy) "Upgrading…" else "Upgrade yt-dlp")
+            }
+
+            HorizontalDivider()
+            Text(
+                "Download network",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "Which network use for video downloads. Other app " +
+                    "connections always use the system default.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DownloadNetworkMode.entries.forEach { mode ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = networkMode == mode,
+                            role = Role.RadioButton,
+                            onClick = {
+                                networkMode = mode
+                                DownloadNetworkSettings.setMode(context, mode)
+                            },
+                        )
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = networkMode == mode,
+                        onClick = null,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(mode.label, style = MaterialTheme.typography.bodyMedium)
+                }
             }
 
             HorizontalDivider()

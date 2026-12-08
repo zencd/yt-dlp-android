@@ -28,6 +28,10 @@ finished file to the standard **Downloads/YTDLP** folder.
 - The actual yt-dlp / Python versions are shown on the first screen.
 - **Settings → Upgrade yt-dlp** downloads the newest official release from
   PyPI and switches to it immediately, without reinstalling the APK.
+- **Settings → Download network** restricts video downloads to Wi-Fi only,
+  cellular only, or any network (the default, preferring Wi-Fi). The choice
+  applies to yt-dlp's sockets only; update checks, the web server and other
+  app connections still use the system default network.
 - Optional password-protected **web REST API** for listing, adding, starting,
   pausing and stopping downloads from another device on the same network.
 - Files are published through MediaStore, so they appear immediately in the
@@ -208,6 +212,10 @@ gh release download v2026.12.04 --pattern '*.apk'
   deleted.
 - Jobs are persisted in SharedPreferences. A job that was active when the
   process died reappears as **Paused** with a Resume hint; partial data is kept.
+- The **Download network** setting picks the Wi-Fi or cellular network before a
+  job starts and binds each yt-dlp socket to it with `Network.bindSocket()`.
+  Only the Python worker's sockets are affected; the updater, the REST server
+  and every other connection keep the system default network.
 
 ## Updating yt-dlp
 
